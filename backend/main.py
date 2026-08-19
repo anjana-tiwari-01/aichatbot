@@ -3,43 +3,49 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from schemas.agent_schema import (
     ChatRequest,
-    RequirementRequest
+    RequirementRequest,
+    AgentWorkflow
 )
 
 from services.qwen_service import ask_qwen
 from services.agent_service import generate_agent_workflow
 
 
-# =========================================================
-# APP
-# =========================================================
-
 app = FastAPI(
     title="AI Agent Builder",
-    description="AI Agent Builder using OpenRouter + Qwen",
+    description="AI Agent Builder API",
     version="1.0.0"
 )
 
 
 # =========================================================
-# CORS
+# CORS CONFIGURATION
 # =========================================================
+
+ALLOWED_ORIGINS = [
+    # Local frontend
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+
+    # Vercel production frontend
+    "https://aichatbot-rosy-two.vercel.app",
+]
+
 
 app.add_middleware(
     CORSMiddleware,
 
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
 
     allow_credentials=True,
 
     allow_methods=["*"],
 
     allow_headers=["*"],
+
+    expose_headers=["*"],
+
+    max_age=3600,
 )
 
 
@@ -49,7 +55,6 @@ app.add_middleware(
 
 @app.get("/")
 def home():
-
     return {
         "success": True,
         "message": "AI Agent Builder API is running",
@@ -58,12 +63,11 @@ def home():
 
 
 # =========================================================
-# HEALTH
+# HEALTH CHECK
 # =========================================================
 
 @app.get("/health")
 def health():
-
     return {
         "success": True,
         "status": "healthy",
@@ -81,29 +85,27 @@ async def chat(request: ChatRequest):
 
     try:
 
-        answer = await ask_qwen(
-            request.message
-        )
+        answer = await ask_qwen(request.message)
 
         return {
             "success": True,
-            "response": answer
+            "message": request.message,
+            "response": answer,
+            "model": "Qwen"
         }
 
     except Exception as e:
 
-        print("\n========== CHAT ERROR ==========")
-        print(str(e))
-        print("================================\n")
+        print("CHAT ERROR:", str(e))
 
         raise HTTPException(
             status_code=500,
-            detail=str(e)
+            detail=f"AI Error: {str(e)}"
         )
 
 
 # =========================================================
-# ANALYZE REQUIREMENT
+# REQUIREMENT ANALYZER
 # =========================================================
 
 @app.post("/analyze-requirement")
@@ -124,9 +126,7 @@ async def analyze_requirement(
 
     except Exception as e:
 
-        print("\n========== REQUIREMENT ERROR ==========")
-        print(str(e))
-        print("=======================================\n")
+        print("REQUIREMENT ERROR:", str(e))
 
         raise HTTPException(
             status_code=500,
@@ -149,12 +149,11 @@ async def generate_workflow(
             request.requirement
         )
 
-        return {
-            "success": True,
-            "workflow": workflow
-        }
+        return workflow
 
     except Exception as e:
+
+        print("WORKFLOW ERROR:", str(e))
 
         raise HTTPException(
             status_code=500,
